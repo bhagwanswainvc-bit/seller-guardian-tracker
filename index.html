@@ -408,8 +408,36 @@ function buildAndDownload(fileName, countLabel, listGetter, emptyMsg){
   downloadWorkbook(fileName, ['Hub','City','Seller ID',countLabel], summary, incidents);
 }
 
+var UPLOADED_RAW = null;
+
+// Builds a seller download straight from the uploaded RAW rows (used when not served via Apps Script)
+function downloadFromUploadedRaw(M, minTickets, fileName, withBucket, emptyMsg){
+  if(typeof XLSX==='undefined'){ alert('Excel library not loaded. Check internet connection and refresh.'); return; }
+  var hubs = filteredHubs(), inHub = {};
+  hubs.forEach(function(h){ inHub[h] = true; });
+  var headers = Object.keys(UPLOADED_RAW[0] || {});
+  var groups = {}, order = [];
+  UPLOADED_RAW.forEach(function(r){
+    var hub = String(r['first_partner_queue_name']||'').trim();
+    if(!inHub[hub]) return;
+    if(String(r['Inscope Issue Types']||'').trim() !== 'Part of pickup problem') return;
+    if(String(r['Month2']||'').trim() !== M) return;
+    var seller = String(r['seller_id']||'').trim(); if(!seller) return;
+    var key = hub+'|'+seller;
+    if(!groups[key]){ groups[key] = {hub:hub, seller:seller, rows:[]}; order.push(key); }
+    groups[key].rows.push(headers.map(function(h){ return r[h]; }));
+  });
+  var list = sortGroups(order.map(function(k){ return groups[k]; }).filter(function(g){ return g.rows.length >= minTickets; }), hubs);
+  if(!list.length){ alert(emptyMsg); return; }
+  var summary = [], inc = [];
+  list.forEach(function(g){ summary.push([g.hub, g.seller, g.rows.length]); Array.prototype.push.apply(inc, g.rows); });
+  writeSellerFile(M, summary, headers, inc, fileName, withBucket);
+}
+
 function downloadG1Sellers(){
   var M = trackingMonth;
+  var live = typeof google!=='undefined' && google.script && google.script.run;
+  if(!live && UPLOADED_RAW){ downloadFromUploadedRaw(M, 3, M+'_inflow_sellers_gt2_tickets.xlsx', false, 'No sellers/incidents for '+M+' in the selected filters.'); return; }
   buildAndDownload(M+'_inflow_sellers_gt2_tickets.xlsx', 'Ticket Count ('+M+')', function(h){ return (hubData(h).monthly_seller_lists||{})[M]; }, 'No sellers/incidents for '+M+' in the selected filters.');
 }
 
@@ -515,8 +543,9 @@ function sellerDownloadParallel(M, minTickets, fileName, withBucket){
   var emptyMsg = 'No sellers with '+(minTickets>=3 ? '>2' : 'any')+' tickets for '+M+' in the selected filters.';
   if(typeof XLSX==='undefined'){ alert('Excel library not loaded. Check internet connection and refresh.'); return; }
   if(typeof google==='undefined' || !google.script || !google.script.run){
-    if(minTickets>=3){ buildAndDownload(fileName,'Ticket Count ('+M+')',function(x){ return (hubData(x).monthly_seller_lists||{})[M]; },emptyMsg); }
-    else { alert('This download works on the live dashboard link only.'); }
+    if(UPLOADED_RAW){ downloadFromUploadedRaw(M, minTickets, fileName, withBucket, emptyMsg); return; }
+    if(minTickets<3 && !confirm('Sellers with 1-2 tickets are not in the built-in data.\nUse "Upload data" with the latest file for the complete list.\n\nDownload sellers with 3+ tickets now?')) return;
+    buildAndDownload(fileName,'Ticket Count ('+M+')',function(x){ return (hubData(x).monthly_seller_lists||{})[M]; },emptyMsg);
     return;
   }
   var ctx = {failed:false};
@@ -987,6 +1016,7 @@ function handleUpload(input) {
       }
       document.getElementById('loading-sub').textContent = 'Computing metrics...';
       D = computeFromRaw(raw);
+      UPLOADED_RAW = raw;
       Object.keys(D).forEach(h=>{ extraWeeks[h]={33:0,34:0,35:0}; });
       overrides={};
       if(typeof applyHubConfig==='function') applyHubConfig();
