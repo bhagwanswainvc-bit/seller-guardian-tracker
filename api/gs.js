@@ -45,7 +45,7 @@ module.exports = async function handler(req, res) {
   const scriptUrl = process.env.GS_SCRIPT_URL;
   const token = process.env.GS_API_TOKEN;
   if (!scriptUrl || !token) return send(res, 503, { error: 'Live sheet is not configured' });
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(scriptUrl)) {
+  if (!/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/.test(scriptUrl)) {
     return send(res, 503, { error: 'GS_SCRIPT_URL must be the Apps Script web app /exec URL' });
   }
 
