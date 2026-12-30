@@ -244,6 +244,12 @@ html,body{max-width:100%}
     <div class="tb-filter"><label for="sel-city">City</label><select id="sel-city" onchange="onCityChange(this.value)"><option value="All">All Cities</option></select></div>
     <div class="tb-filter"><label for="sel-inscope">Inscope Hubs</label><select id="sel-inscope" onchange="onInscopeChange(this.value)"><option value="Yes" selected>Yes</option><option value="No">No</option><option value="All">All Hubs</option></select></div>
     <div class="tb-filter"><label for="sel-month">Month</label><select id="sel-month" onchange="onMonthChange(this.value)"></select><span class="tb-hint">vs <b id="baseline-hint-month"></b></span></div>
+    <label class="upload-btn-top" for="data-upload-input" tabindex="0" role="button" title="Upload an Excel file with a RAW sheet" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('data-upload-input').click();}">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+      Upload data
+    </label>
+    <input type="file" id="data-upload-input" accept=".xlsx,.xls,.xlsb,.csv" onchange="handleUpload(this)" style="display:none">
+    <span id="loaded-label" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></span>
     
   </div>
 </div>
@@ -941,8 +947,21 @@ const INSCOPE_HUBS = new Set(["LoniHub_DEL_PL", "AgraHub_AGR_PL", "ERAgraophhub_
 const HUBS = ["AgraHub_AGR_PL", "AgraTempHub_AGR_PL", "ERAgraOPH_AGR_PL", "ERAgraophhub_agr_pl", "SFXAgraOPH_AGR_PL", "SikandraNH2Hub_AGR_PL", "SRCVAgraHub_AGR_OPH_PL", "Alipur_DEL_PL", "AshokviharHub_DEL_PL", "BadshahpurHub_DEL_PL", "BallabhgarhHub_Del_PL", "BandelHub_BND_PL", "BawanaHub_DEL_PL", "BhiwaniHub_DEL_PL", "BijwasanHub_DEL_PL", "Britania_DEL_PL", "BudhViharHub_DEL_PL", "BurariHub_DEL_PL", "ChanakyapuriHub_DEL_PL", "Chhatarpur_DEL_PL", "DasnaHub_DEL_PL", "FaridabadHub_DEL_PL", "GandhinagarHub_DEL_PL", "GeetaColonyHub_DEL_PL", "GurgaonHub_DEL_PL", "IPextension_DEL_PL", "JasolaHub_DEL_PL", "Jhilmil_DEL_PL", "KanjhawalaHub_DEL_PL", "KarolbaghHub_DEL_PL", "LoniHub_DEL_PL", "MangolpuriHub_DEL_PL", "MangolpurisplitHub_DEL_PL", "Motibaghhub_DEL_PL", "MundkaHub_DEL_PL", "NajafgarhHub_DEL_PL", "NangloiMPHub_DEL_PL", "NehruPlaceHub_DEL_PL", "NewDelhiHub_DEL_PL", "NoidaHub_DEL_PL", "PaharganjHub_DEL_PL", "Peeragarhi_DEL_PL", "Phase3NoidaHub_DEL_PL", "Pitampurahub_DEL_PL", "PrahladPur_DEL_PL", "Ramaroadhub_DEL_PL", "RamaViharHub_DEL_PL", "RamaViharMPHub_DEL_PL", "RanibaghHub_DEL_PL", "Rohinihub_DEL_PL", "SahibabadHub_DEL_PL", "SangamviharHub_DEL_PL", "SantNagarHub_DEL_PL", "ShalimarGardenHub_DEL_PL", "SwaroopNagarHub_DEL_PL", "UdhyogNagarMPHub_DEL_PL", "UttamNagarHub_DEL_PL", "VasundharaHub_DEL_PL", "VikasNagarHub_DEL_PL", "WelcomeHub_DEL_PL", "YamunaViharHub_DEL_PL", "YashobhoomiHub_DEL_PL", "BhankrotaHub_JAI_PL", "ChoumuHub_JAI_PL", "HawamahalHub_JAI_PL", "JaipurGlaxihub_JAI_PL", "JaipurHub_JAI_PL", "Jhotawarahub_JAI_PL", "MalviyaNagarhub_JAI_PL", "NiwaruHub_JAI_PL", "ShyamnagarHub_JAI_PL", "SitapuraHub_JAI_PL", "VKIAHub_JAI_PL", "CABTJalandharOPH_JLR_PL", "JalandharSplitHub_JLR_PL", "JalandharSplitOPH_JLR_PL", "BuddhiViharHub_MRD_PL", "MoradabadHub_MRD_PL", "MoradabadTempHub_MRD_PL", "RajkotHub_RAJ_PL", "Rajkotsplithub_RAJ_PL", "AmroliHub_STV_PL", "DindoliHub_STV_PL", "kosadhub_stv_pl", "Motavarachahub_STV_PL", "motavarachhasplithub_stv_pl", "NavsariHub_STV_PL", "Punagam_stv_pl", "PunagamHub_STV_PL", "SachinHub_STV_PL", "SaniyaHub_STV_PL", "SaroliHub_STV_PL", "SaroliHubSplit_STV_PL", "singapurhub_stv_pl", "StationTempHub_STV_PL", "SuratHub_STV_PL", "SuratTempHub_STV", "UdhnaHub_STV_PL", "VarachhaHub_STV_PL", "Ved_stv_pl", "VedHub_STV_PL", "YogiChowkTempHub_STV_PL", "SFXAgraOPHhub_AGR_PL", "KamrejHub_STV_PL", "SaparOPH_IPH_PL", "VavdiOPH_IPH_PL", "MoradabadHubTempBBD26_MRD_PL", "KalwarroadHub_JAI_PL", "JagatpuraHub_JAI_PL"];
 
 // ── Upload handler ─────────────────────────────────────────────────────
-function showLoading(){}
-function hideLoading(){}
+function showLoading(title, sub){
+  var el = document.getElementById('upload-loading');
+  if(!el){
+    el = document.createElement('div'); el.id = 'upload-loading'; el.setAttribute('role','status');
+    el.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:999;background:#2f4b7c;color:#fff;padding:8px 14px;border-radius:6px;font:600 12px Roboto,Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25)';
+    el.innerHTML = '<span id="loading-title"></span> &middot; <span id="loading-sub"></span>';
+    document.body.appendChild(el);
+  }
+  document.getElementById('loading-title').textContent = title || 'Loading';
+  document.getElementById('loading-sub').textContent = sub || '';
+}
+function hideLoading(){
+  var el = document.getElementById('upload-loading'); if(el) el.parentNode.removeChild(el);
+}
+
 
 function handleUpload(input) {
   const file = input.files[0]; if(!file) return;
@@ -962,6 +981,7 @@ function handleUpload(input) {
       const ws = wb.Sheets[sheetName];
       const raw = XLSX.utils.sheet_to_json(ws, {defval:''});
       if(!raw.length||!raw[0]['first_partner_queue_name']){
+        hideLoading();
         alert('Could not find expected columns.\nMake sure the file has a "RAW" sheet with column: first_partner_queue_name, Month2, Week2, Bucket, seller_id');
         return;
       }
@@ -969,6 +989,9 @@ function handleUpload(input) {
       D = computeFromRaw(raw);
       Object.keys(D).forEach(h=>{ extraWeeks[h]={33:0,34:0,35:0}; });
       overrides={};
+      if(typeof applyHubConfig==='function') applyHubConfig();
+      if(typeof renderCityOptions==='function') renderCityOptions();
+      if(typeof renderMonthButtons==='function') renderMonthButtons();
       const hubCount = Object.keys(D).length;
       const rowCount = raw.length;
       const now = new Date();
