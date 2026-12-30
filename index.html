@@ -436,8 +436,7 @@ function downloadFromUploadedRaw(M, minTickets, fileName, withBucket, emptyMsg){
 
 function downloadG1Sellers(){
   var M = trackingMonth;
-  var live = typeof google!=='undefined' && google.script && google.script.run;
-  if(!live && UPLOADED_RAW){ downloadFromUploadedRaw(M, 3, M+'_inflow_sellers_gt2_tickets.xlsx', false, 'No sellers/incidents for '+M+' in the selected filters.'); return; }
+  if(UPLOADED_RAW){ downloadFromUploadedRaw(M, 3, M+'_inflow_sellers_gt2_tickets.xlsx', false, 'No sellers/incidents for '+M+' in the selected filters.'); return; }
   buildAndDownload(M+'_inflow_sellers_gt2_tickets.xlsx', 'Ticket Count ('+M+')', function(h){ return (hubData(h).monthly_seller_lists||{})[M]; }, 'No sellers/incidents for '+M+' in the selected filters.');
 }
 
@@ -542,8 +541,8 @@ function sellerDownloadParallel(M, minTickets, fileName, withBucket){
   var hubs = filteredHubs();
   var emptyMsg = 'No sellers with '+(minTickets>=3 ? '>2' : 'any')+' tickets for '+M+' in the selected filters.';
   if(typeof XLSX==='undefined'){ alert('Excel library not loaded. Check internet connection and refresh.'); return; }
+  if(UPLOADED_RAW){ downloadFromUploadedRaw(M, minTickets, fileName, withBucket, emptyMsg); return; }
   if(typeof google==='undefined' || !google.script || !google.script.run){
-    if(UPLOADED_RAW){ downloadFromUploadedRaw(M, minTickets, fileName, withBucket, emptyMsg); return; }
     if(minTickets<3 && !confirm('Sellers with 1-2 tickets are not in the built-in data.\nUse "Upload data" with the latest file for the complete list.\n\nDownload sellers with 3+ tickets now?')) return;
     buildAndDownload(fileName,'Ticket Count ('+M+')',function(x){ return (hubData(x).monthly_seller_lists||{})[M]; },emptyMsg);
     return;
@@ -2209,6 +2208,66 @@ function gsCheckFreshness(){
 }
 setTimeout(gsCheckFreshness, 3000);
 setInterval(gsCheckFreshness, 10 * 60 * 1000);
+
+// ===== Vercel site: live sheet data through /api/gs (proxy to the Apps Script API) =====
+function gsDecode(res){
+  if(!res || typeof res.gz !== 'string') return Promise.resolve(res ? res.result : null);
+  var bin = atob(res.gz), bytes = new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(JSON.parse);
+}
+function gsApiCall(fn, args){
+  return fetch('/api/gs', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({fn:fn, args:args||[]})})
+    .then(function(r){
+      return r.json().catch(function(){ return null; }).then(function(j){
+        if(!r.ok || !j || j.error) throw new Error((j && j.error) || ('Request failed ('+r.status+')'));
+        return gsDecode(j);
+      });
+    });
+}
+// Mimics google.script.run so the existing download / call-out code works unchanged
+function gsRunner(ok, fail){
+  return new Proxy({}, {get: function(_, name){
+    if(name === 'withSuccessHandler') return function(h){ return gsRunner(h, fail); };
+    if(name === 'withFailureHandler') return function(h){ return gsRunner(ok, h); };
+    return function(){
+      gsApiCall(name, Array.prototype.slice.call(arguments))
+        .then(function(v){ if(ok) ok(v); }, function(e){ if(fail) fail(e); });
+    };
+  }});
+}
+(function loadLiveSheet(){
+  if(typeof google !== 'undefined' && google.script && google.script.run) return;   // served by Apps Script already
+  if(location.protocol === 'file:') return;
+  var lu = document.getElementById('last-updated-label');
+  var prevLabel = lu ? lu.textContent : '';
+  if(lu) lu.textContent = 'Loading live sheet data...';
+  gsApiCall('getData', []).then(function(pkg){
+    if(!pkg || !pkg.data) throw new Error('empty response');
+    window.google = {script:{run: gsRunner()}};
+    window.__SHEET_LAST_ROW__ = pkg.lastRow || 0;
+    VISITS_ERR = '';
+    if(UPLOADED_RAW){ if(lu) lu.textContent = prevLabel; renderAll(); return; }   // keep the user's uploaded file on screen
+    window.__HUB_CONFIG__ = pkg.hubCfg;
+    D = pkg.data;
+    var latest = null;
+    MONTHS.forEach(function(m){
+      if(Object.keys(D).some(function(x){ return D[x] && D[x].inflow && (D[x].inflow[m]||0) > 0; })) latest = m;
+    });
+    if(latest){ var ix = MONTHS.indexOf(latest); trackingMonth = latest; baselineMonth = ix > 0 ? MONTHS[ix-1] : MONTHS[0]; }
+    applyHubConfig();
+    renderCityOptions();
+    renderMonthButtons();
+    Object.keys(D).forEach(function(h){ extraWeeks[h] = {33:0,34:0,35:0}; });
+    overrides = {};
+    if(lu) lu.textContent = 'Last updated: ' + pkg.updated + '  ·  live sheet';
+    renderAll();
+    setTimeout(gsCheckFreshness, 3000);
+  }).catch(function(e){
+    console.warn('Live sheet data unavailable, showing built-in data:', e && e.message);
+    if(lu) lu.textContent = prevLabel || 'Showing built-in data (live sheet unavailable)';
+  });
+})();
 </script>
 </body>
 </html>

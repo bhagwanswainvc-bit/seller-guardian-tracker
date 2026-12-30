@@ -49,6 +49,67 @@ function doGet(e) {
   }
 }
 
+// ── JSON API for the Vercel site ───────────────────────────────────────
+// The Vercel site calls this through its /api/gs function, which adds the secret token.
+// Setup: Project Settings > Script Properties > add API_TOKEN (same value as GS_API_TOKEN on Vercel).
+// Then Deploy > New deployment > Web app | Execute as: Me | Who has access: Anyone.
+var API_FUNCTIONS = {
+  getData: apiGetData_,
+  getIncidentDetails: getIncidentDetails,
+  getSellerDownload: getSellerDownload,
+  scanBlock: scanBlock,
+  getRowsChunk: getRowsChunk,
+  getVisits: getVisits,
+  getDataFreshness: getDataFreshness,
+  startAutoRefresh: startAutoRefresh,
+  refreshVisitsNow: refreshVisitsNow
+};
+var API_GZIP_OVER = 200000;   // larger results are sent gzip+base64 to stay under Vercel's response size limit
+
+function doPost(e) {
+  try {
+    var expected = PropertiesService.getScriptProperties().getProperty('API_TOKEN');
+    if (!expected) return apiJson_({ error: 'API_TOKEN is not set in Script Properties' });
+    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (typeof body.token !== 'string' || body.token !== expected) return apiJson_({ error: 'unauthorized' });
+    var fn = API_FUNCTIONS.hasOwnProperty(body.fn) ? API_FUNCTIONS[body.fn] : null;
+    if (!fn) return apiJson_({ error: 'unknown function' });
+    var args = Array.isArray(body.args) ? body.args : [];
+    var json = JSON.stringify(fn.apply(null, args));
+    if (json === undefined) json = 'null';
+    if (json.length > API_GZIP_OVER) {
+      var gz = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(json, 'application/json', 'r.json')).getBytes());
+      return apiJson_({ gz: gz });
+    }
+    return ContentService.createTextOutput('{"result":' + json + '}').setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return apiJson_({ error: String(err && err.message || err) });
+  }
+}
+
+function apiJson_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Same data the dashboard page gets from doGet()
+function apiGetData_() {
+  var pkg = loadCache_();
+  var source = 'stored copy';
+  if (!pkg) {
+    source = 'calculated live';
+    pkg = buildPackage_();
+    try { saveCache_(pkg); }
+    catch (err) { PropertiesService.getScriptProperties().setProperty('LAST_CACHE_ERROR', new Date().toISOString() + ' - ' + err.message); }
+  }
+  return {
+    data: pkg.data,
+    hubCfg: pkg.hubCfg ? pkg.hubCfg.map(function(r){ return [r.hub, r.city, r.inscope, r.target]; }) : null,
+    lastRow: pkg.lastRow || 0,
+    updated: pkg.updated,
+    source: source
+  };
+}
+
 // ── Compute data matching DEFAULT_DATA structure ───────────────────────
 function computeData() {
   var ss    = SpreadsheetApp.openById(SPREADSHEET_ID);
